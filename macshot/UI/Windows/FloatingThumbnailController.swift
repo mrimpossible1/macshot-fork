@@ -205,6 +205,9 @@ class FloatingThumbnailController: NSObject, NSDraggingSource, QLPreviewPanelDat
     private var corner: FloatingThumbnailCorner = .bottomRight
     /// History entry ID — used to match and update the thumbnail when the editor saves.
     var historyEntryID: String?
+    /// Window title and app name captured with this screenshot (for `{window}` / `{app}` filename tokens).
+    var capturedWindowTitle: String?
+    var capturedAppName: String?
     /// Editable raw image + annotations for opening the thumbnail back in the editor.
     var annotationData: CaptureAnnotationData?
     /// The intended final frame — used instead of window.frame to avoid reading
@@ -1039,8 +1042,8 @@ private class ThumbnailView: NSView {
         if copyBtnRect.contains(p)   { onCopy?();   return }
         if saveBtnRect.contains(p)   { onSave?();   return }
 
-        // Click anywhere else on thumbnail — dismiss
-        if isHovering { onClose?() }
+        // MacShotty: clicking the image opens it for markup, like CleanShot.
+        if isHovering { onEdit?() }
     }
 
     override func scrollWheel(with event: NSEvent) {

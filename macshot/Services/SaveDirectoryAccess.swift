@@ -7,6 +7,23 @@ enum SaveDirectoryAccess {
 
     private static let bookmarkKey = "saveDirectoryBookmark"
     private static let pathKey = "saveDirectory"
+    static let defaultFolderName = "MacShotty"
+
+    static var defaultDirectoryURL: URL {
+        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
+        return desktop.appendingPathComponent(defaultFolderName, isDirectory: true)
+    }
+
+    /// True when the user has granted sandbox access to a save folder via Browse… or the save prompt.
+    static var hasValidBookmark: Bool {
+        guard let bookmarkData = UserDefaults.standard.data(forKey: bookmarkKey) else { return false }
+        var isStale = false
+        return (try? URL(resolvingBookmarkData: bookmarkData,
+                         options: .withSecurityScope,
+                         relativeTo: nil,
+                         bookmarkDataIsStale: &isStale)) != nil
+    }
 
     /// Save both the path (for display) and the security-scoped bookmark (for sandbox access).
     static func save(url: URL) {
@@ -61,8 +78,7 @@ enum SaveDirectoryAccess {
         if let path = UserDefaults.standard.string(forKey: pathKey) {
             return URL(fileURLWithPath: path)
         }
-        return FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser
+        return defaultDirectoryURL
     }
 
     /// Resolve the directory URL **without** starting scoped access.
@@ -72,7 +88,11 @@ enum SaveDirectoryAccess {
         if let path = UserDefaults.standard.string(forKey: pathKey) {
             return URL(fileURLWithPath: path)
         }
-        return FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
+        let preferred = defaultDirectoryURL
+        if FileManager.default.fileExists(atPath: preferred.path) {
+            return preferred
+        }
+        return preferred.deletingLastPathComponent()
     }
 
     /// Stop accessing the security-scoped resource after writing is complete.
@@ -82,7 +102,7 @@ enum SaveDirectoryAccess {
 
     /// The display path for the settings UI.
     static var displayPath: String {
-        UserDefaults.standard.string(forKey: pathKey) ?? "~/Pictures"
+        UserDefaults.standard.string(forKey: pathKey) ?? "~/Desktop/\(defaultFolderName)"
     }
 
     // MARK: - Recording save directory (optional, falls back to general)

@@ -135,10 +135,18 @@ final class ImageSaveServiceTests: XCTestCase {
 
     func testQuickCaptureModeDefaultsSafelyForMissingOrUnknownValues() {
         withDefaults([QuickCaptureMode.userDefaultsKey: nil]) {
-            XCTAssertEqual(QuickCaptureMode.current, .copyImage)
+            XCTAssertEqual(QuickCaptureMode.current, .saveAndCopyImage)
         }
         withDefaults([QuickCaptureMode.userDefaultsKey: 99]) {
-            XCTAssertEqual(QuickCaptureMode.current, .copyImage)
+            XCTAssertEqual(QuickCaptureMode.current, .saveAndCopyImage)
+        }
+    }
+
+    func testDefaultSaveFolderIsDesktopMacShotty() {
+        withDefaults(["saveDirectory": nil, "saveDirectoryBookmark": nil]) {
+            XCTAssertEqual(SaveDirectoryAccess.displayPath, "~/Desktop/MacShotty")
+            XCTAssertEqual(SaveDirectoryAccess.defaultDirectoryURL.lastPathComponent, "MacShotty")
+            XCTAssertFalse(SaveDirectoryAccess.hasValidBookmark)
         }
     }
 

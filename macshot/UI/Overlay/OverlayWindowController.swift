@@ -373,6 +373,25 @@ class OverlayWindowController {
         overlayView?.autoQuickSaveMode = true
     }
 
+    /// MacShotty: finish a quick capture now (used after a full-screen
+    /// selection, which doesn't go through the drag-to-select path).
+    func quickSaveIfPending() {
+        guard let view = overlayView, view.autoQuickSaveMode else { return }
+        view.autoQuickSaveMode = false
+        #if !OFFLINE
+        if UserDefaults.standard.bool(forKey: "quickCaptureUploads") {
+            view.requestUploadWithConfirmation()
+            return
+        }
+        #endif
+        overlayViewDidRequestQuickSave()
+    }
+
+    /// MacShotty: the short toolbar for ⌘⇧4 / ⌘⇧3 captures.
+    func setSimpleMarkupMode(_ on: Bool) {
+        overlayView?.simpleMarkupMode = on
+    }
+
     /// Set flag so overlay triggers scroll capture immediately after user makes a selection.
     func setAutoScrollCaptureMode() {
         overlayView?.autoScrollCaptureMode = true
@@ -601,6 +620,7 @@ extension OverlayWindowController: OverlayViewDelegate {
     }
 
     func overlayViewDidConfirm() {
+        capturedAppName = resolvedAppName()
         // Snapshot post-processing config before dismissing (view will be torn down)
         let hasEffects = overlayView?.effectsActive ?? false
         let effectsCfg = overlayView?.effectsConfig ?? ImageEffectsConfig()
@@ -988,6 +1008,7 @@ extension OverlayWindowController: OverlayViewDelegate {
 
     func overlayViewDidRequestQuickSave() {
         let appName = resolvedAppName()
+        capturedAppName = appName
         // Snapshot post-processing config before dismissing
         let hasEffects = overlayView?.effectsActive ?? false
         let effectsCfg = overlayView?.effectsConfig ?? ImageEffectsConfig()
@@ -1045,7 +1066,7 @@ extension OverlayWindowController: OverlayViewDelegate {
         overlayDelegate?.overlayDidConfirm(self, capturedImage: image, annotationData: annotationData)
 
         if mode.shouldSave {
-            ImageSaveService.saveToConfiguredFolder(
+            ImageSaveService.save(
                 image,
                 windowTitle: capturedWindowTitle,
                 appName: appName,
@@ -1056,6 +1077,7 @@ extension OverlayWindowController: OverlayViewDelegate {
 
     func overlayViewDidRequestFileSave() {
         let appName = resolvedAppName()
+        capturedAppName = appName
         guard let image = captureImageForSave() else {
             dismiss()
             overlayDelegate?.overlayDidCancel(self)
