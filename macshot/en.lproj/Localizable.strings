@@ -968,3 +968,16 @@
 "Preparing..." = "Preparing...";
 "Uploading..." = "Uploading...";
 "Couldn't remove the test file at %@." = "Couldn't remove the test file at %@.";
+"Save Here" = "Save Here";
+"Choose where MacShotty saves screenshots (e.g. Desktop/MacShotty). macOS asks for folder access once." = "Choose where MacShotty saves screenshots (e.g. Desktop/MacShotty). macOS asks for folder access once.";
+"Make MacShotty your default screenshot app?" = "Make MacShotty your default screenshot app?";
+"%@ is currently running and may intercept ⌘⇧4 and ⌘⇧3. Quit %@ so MacShotty handles your screenshots?" = "%@ is currently running and may intercept ⌘⇧4 and ⌘⇧3. Quit %@ so MacShotty handles your screenshots?";
+"Quit & Make Default" = "Quit & Make Default";
+"Quit Once" = "Quit Once";
+"Keep Both" = "Keep Both";
+"Don't ask again" = "Don't ask again";
+"Auto-quit other screenshot apps on launch (CleanShot X, Shottr, etc.)" = "Auto-quit other screenshot apps on launch (CleanShot X, Shottr, etc.)";
+"Permission needed — click Browse… once so macOS allows saving to this folder." = "Permission needed — click Browse… once so macOS allows saving to this folder.";
+"Shortcut conflict" = "Shortcut conflict";
+"Shortcut couldn't be registered — another app or macOS shortcut is already using it." = "Shortcut couldn't be registered — another app or macOS shortcut is already using it.";
+"Auto-upload captures and copy the link (Instant Capture / Enter)" = "Auto-upload captures and copy the link (Instant Capture / Enter)";

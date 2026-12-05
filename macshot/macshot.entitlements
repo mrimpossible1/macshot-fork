@@ -24,5 +24,20 @@
 	<array>
 		<string>com.apple.axserver</string>
 	</array>
+	<key>com.apple.security.temporary-exception.apple-events</key>
+	<array>
+		<string>pl.maketheweb.cleanshotx</string>
+		<string>pl.maketheweb.cleanshotx-setapp</string>
+		<string>cc.ffitch.shottr</string>
+		<string>com.sw33tlie.macshot.macshot</string>
+		<string>com.xnipapp.xnip</string>
+		<string>com.monosnap.monosnap</string>
+		<string>com.lightshot.app</string>
+		<string>com.skitch.skitch</string>
+		<string>com.techsmith.snagit2024</string>
+		<string>com.techsmith.snagit2025</string>
+		<string>com.techsmith.snagit2026</string>
+		<string>com.dropshareapp.Dropshare5</string>
+	</array>
 </dict>
 </plist>

@@ -384,6 +384,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             let urls = self.pendingOpenURLs
             self.pendingOpenURLs.removeAll()
             self.handleOpenURLs(urls)
+            self.checkCompetingScreenshotAppsAndConflictsOnLaunch()
         }
     }
 
@@ -484,7 +485,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     private func makeCaptureTimingTrace() -> CaptureTimingTrace? {
         let start = pendingCaptureEntryTime ?? CFAbsoluteTimeGetCurrent()
         pendingCaptureEntryTime = nil
-        // Always-on while we hunt the cold-hotkey latency bug.
+        guard UserDefaults.standard.bool(forKey: "enableCaptureTimingLog") else { return nil }
         return CaptureTimingTrace(startAbsoluteTime: start)
     }
 
@@ -1026,6 +1027,83 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
                 self?.perform(#selector(AppDelegate.captureAllToolsFromHotkey))
             }
         )
+        settingsController?.refreshHotkeyConflictIndicators()
+    }
+
+    /// Detect other screenshot apps (CleanShot X, Shottr, official macshot, …)
+    /// that compete for ⌘⇧4 / ⌘⇧3, and surface any Carbon hotkey conflicts.
+    private func checkCompetingScreenshotAppsAndConflictsOnLaunch() {
+        let competing = CompetingScreenshotApps.runningApps()
+        if competing.isEmpty {
+            reportHotkeyConflictsIfAny()
+            return
+        }
+
+        if CompetingScreenshotApps.autoQuitOnLaunch {
+            quitCompetingAppsAndReclaimHotkeys(competing)
+            return
+        }
+
+        if CompetingScreenshotApps.suppressPrompt {
+            reportHotkeyConflictsIfAny()
+            return
+        }
+
+        let names = CompetingScreenshotApps.displayNames(for: competing)
+        let appList = names.joined(separator: ", ")
+
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = L("Make MacShotty your default screenshot app?")
+        alert.informativeText = String(
+            format: L("%@ is currently running and may intercept ⌘⇧4 and ⌘⇧3. Quit %@ so MacShotty handles your screenshots?"),
+            appList, appList
+        )
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: L("Quit & Make Default"))
+        alert.addButton(withTitle: L("Quit Once"))
+        alert.addButton(withTitle: L("Keep Both"))
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = L("Don't ask again")
+
+        let response = alert.runModal()
+        switch response {
+        case .alertFirstButtonReturn:
+            CompetingScreenshotApps.autoQuitOnLaunch = true
+            CompetingScreenshotApps.suppressPrompt = false
+            settingsController?.refreshCompetingAppPreference()
+            quitCompetingAppsAndReclaimHotkeys(competing)
+        case .alertSecondButtonReturn:
+            if alert.suppressionButton?.state == .on {
+                CompetingScreenshotApps.suppressPrompt = true
+            }
+            quitCompetingAppsAndReclaimHotkeys(competing)
+        default:
+            if alert.suppressionButton?.state == .on {
+                CompetingScreenshotApps.suppressPrompt = true
+            }
+            reportHotkeyConflictsIfAny()
+        }
+    }
+
+    func quitCompetingAppsAndReclaimHotkeys(_ apps: [NSRunningApplication]) {
+        CompetingScreenshotApps.quit(apps) { [weak self] result in
+            guard let self else { return }
+            self.registerHotkey()
+            self.rebuildStatusBarMenu()
+            if !result.failedNames.isEmpty {
+                let joined = result.failedNames.joined(separator: ", ")
+                self.showFailureToast("Couldn't quit \(joined). Quit it manually so MacShotty gets ⌘⇧4 / ⌘⇧3.")
+            } else {
+                self.reportHotkeyConflictsIfAny()
+            }
+        }
+    }
+
+    private func reportHotkeyConflictsIfAny() {
+        if let summary = HotkeyManager.conflictSummary(for: HotkeyManager.shared.conflictedSlots) {
+            showFailureToast(summary)
+        }
     }
 
     private var pendingRecordMode: Bool = false
@@ -1132,9 +1210,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     private func beginCaptureArea(fromMenu: Bool) {
         guard canStartCapture else { return }
         pendingSimpleMarkup = Self.simpleCaptureToolbar
-        // CleanShot-style: release the drag (or click a window) and it's copied,
+        // CleanShot-style: release the drag (or click a window) and it's saved/copied,
         // with the thumbnail bottom-left. Click the thumbnail to mark it up.
-        pendingQuickCaptureMode = Self.instantCapture
+        // If "Open in Editor right after selection" is explicitly on, obey it.
+        let openEditorDirectly = UserDefaults.standard.bool(forKey: "openEditorAfterSelection")
+        pendingQuickCaptureMode = Self.instantCapture && !openEditorDirectly
         startCapture(fromMenu: fromMenu)
     }
 
@@ -1957,7 +2037,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         alert.runModal()
     }
 
-    func showFloatingThumbnail(image: NSImage, annotationData: CaptureAnnotationData? = nil, historyEntryID: String? = nil) {
+    func showFloatingThumbnail(
+        image: NSImage,
+        annotationData: CaptureAnnotationData? = nil,
+        historyEntryID: String? = nil,
+        windowTitle: String? = nil,
+        appName: String? = nil
+    ) {
         let enabled = UserDefaults.standard.object(forKey: "showFloatingThumbnail") as? Bool ?? true
         guard enabled else { return }
 
@@ -1985,6 +2071,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
         let controller = FloatingThumbnailController(image: image)
         controller.historyEntryID = historyEntryID
+        controller.capturedWindowTitle = windowTitle
+        controller.capturedAppName = appName
         controller.annotationData = annotationData
         controller.onDismiss = { [weak self] in
             self?.thumbnailControllers.removeAll { $0 === controller }
@@ -1995,12 +2083,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             ImageEncoder.copyToClipboard(image)
         }
         controller.onSave = { [weak self, weak controller] in
-            guard let self = self, let image = controller?.image else { return }
-            self.saveThumbnailImage(image)
+            guard let self = self, let controller = controller else { return }
+            self.saveThumbnailImage(
+                controller.image,
+                windowTitle: controller.capturedWindowTitle,
+                appName: controller.capturedAppName)
         }
         controller.onSaveAs = { [weak self, weak controller] in
-            guard let self = self, let image = controller?.image else { return }
-            self.saveThumbnailImageAs(image)
+            guard let self = self, let controller = controller else { return }
+            self.saveThumbnailImageAs(
+                controller.image,
+                windowTitle: controller.capturedWindowTitle,
+                appName: controller.capturedAppName)
         }
         controller.onPin = { [weak self, weak controller] in
             guard let self = self, let controller = controller else { return }
@@ -2206,16 +2300,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         }
     }
 
-    private func saveThumbnailImage(_ image: NSImage) {
-        ImageSaveService.save(image, panelLevel: .floating, activateApp: true) { [weak self] success in
+    private func saveThumbnailImage(_ image: NSImage, windowTitle: String? = nil, appName: String? = nil) {
+        ImageSaveService.save(
+            image,
+            windowTitle: windowTitle,
+            appName: appName,
+            panelLevel: .floating,
+            activateApp: true
+        ) { [weak self] success in
             if success {
                 self?.playCopySound()
             }
         }
     }
 
-    private func saveThumbnailImageAs(_ image: NSImage) {
-        ImageSaveService.showSavePanel(for: image, panelLevel: .floating, activateApp: true) { [weak self] success in
+    private func saveThumbnailImageAs(_ image: NSImage, windowTitle: String? = nil, appName: String? = nil) {
+        ImageSaveService.showSavePanel(
+            for: image,
+            windowTitle: windowTitle,
+            appName: appName,
+            panelLevel: .floating,
+            activateApp: true
+        ) { [weak self] success in
             if success {
                 self?.playCopySound()
             }
@@ -2640,6 +2746,8 @@ extension AppDelegate: OverlayWindowControllerDelegate {
 
     func overlayDidConfirm(_ controller: OverlayWindowController, capturedImage: NSImage?, annotationData: CaptureAnnotationData?) {
         captureTimingTrace?.mark("overlayDidConfirm entered image=\(capturedImage != nil)")
+        let capturedTitle = controller.capturedWindowTitle
+        let capturedApp = controller.capturedAppName
         dismissOverlays()
         captureTimingTrace?.mark("overlayDidConfirm after dismissOverlays")
         if let image = capturedImage {
@@ -2653,7 +2761,12 @@ extension AppDelegate: OverlayWindowControllerDelegate {
             // and the main thread is free for the next capture trigger
             let annData = annotationData
             DispatchQueue.main.async { [weak self] in
-                self?.showFloatingThumbnail(image: image, annotationData: annData, historyEntryID: entryID)
+                self?.showFloatingThumbnail(
+                    image: image,
+                    annotationData: annData,
+                    historyEntryID: entryID,
+                    windowTitle: capturedTitle,
+                    appName: capturedApp)
             }
 
             // "Also open in Editor" preference — open with history entry ID so Done saves back

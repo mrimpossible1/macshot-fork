@@ -115,10 +115,24 @@ class HotkeyManager {
 
     private var hotKeyRefs: [HotkeySlot: EventHotKeyRef] = [:]
     private var callbacks: [HotkeySlot: () -> Void] = [:]
+    /// Slots whose `RegisterEventHotKey` call failed (e.g. another app already holds the chord).
+    private(set) var failedSlots: [HotkeySlot: OSStatus] = [:]
     /// While Settings records a shortcut, re-registration (menu reorder,
     /// settings import) only stores callbacks; `resume()` arms them.
     private(set) var isSuspended = false
     private var eventHandlerRef: EventHandlerRef?
+
+    /// Failed slots in canonical display order.
+    var conflictedSlots: [HotkeySlot] {
+        HotkeySlot.allCases.filter { failedSlots[$0] != nil }
+    }
+
+    static func conflictSummary(for slots: [HotkeySlot]) -> String? {
+        guard !slots.isEmpty else { return nil }
+        let chords = slots.map { displayString(for: $0) }
+        let joined = chords.joined(separator: ", ")
+        return "Couldn't register \(joined) — another app or macOS shortcut is already using it."
+    }
 
     private init() {}
 
@@ -131,6 +145,7 @@ class HotkeyManager {
             UnregisterEventHotKey(ref)
             hotKeyRefs[slot] = nil
         }
+        failedSlots.removeValue(forKey: slot)
 
         guard !isSuspended else { return }
         let (keyCode, modifiers) = Self.readHotkey(for: slot)
@@ -138,7 +153,7 @@ class HotkeyManager {
 
         installEventHandler()
         var ref: EventHotKeyRef?
-        var hotkeyID = EventHotKeyID(signature: OSType(0x4D53_4854), id: UInt32(slot.rawValue))
+        let hotkeyID = EventHotKeyID(signature: OSType(0x4D53_4854), id: UInt32(slot.rawValue))
 
         let status = RegisterEventHotKey(
             keyCode, modifiers, hotkeyID,
@@ -146,6 +161,10 @@ class HotkeyManager {
         )
         if status == noErr, let ref = ref {
             hotKeyRefs[slot] = ref
+        } else {
+            failedSlots[slot] = status
+            os_log("RegisterEventHotKey failed slot=%{public}d status=%{public}d",
+                   log: hotkeyLog, type: .error, slot.rawValue, Int(status))
         }
     }
 
@@ -209,6 +228,7 @@ class HotkeyManager {
             UnregisterEventHotKey(ref)
         }
         hotKeyRefs.removeAll()
+        failedSlots.removeAll()
         if let handler = eventHandlerRef {
             RemoveEventHandler(handler)
             eventHandlerRef = nil
@@ -228,6 +248,7 @@ class HotkeyManager {
             UnregisterEventHotKey(ref)
         }
         hotKeyRefs.removeAll()
+        failedSlots.removeAll()
     }
 
     /// Re-register every slot that has a callback, from the stored bindings.

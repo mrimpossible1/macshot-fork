@@ -205,6 +205,9 @@ class FloatingThumbnailController: NSObject, NSDraggingSource, QLPreviewPanelDat
     private var corner: FloatingThumbnailCorner = .bottomRight
     /// History entry ID — used to match and update the thumbnail when the editor saves.
     var historyEntryID: String?
+    /// Window title and app name captured with this screenshot (for `{window}` / `{app}` filename tokens).
+    var capturedWindowTitle: String?
+    var capturedAppName: String?
     /// Editable raw image + annotations for opening the thumbnail back in the editor.
     var annotationData: CaptureAnnotationData?
     /// The intended final frame — used instead of window.frame to avoid reading

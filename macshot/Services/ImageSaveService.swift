@@ -39,9 +39,9 @@ enum QuickCaptureMode: Int, CaseIterable {
 
     static var current: QuickCaptureMode {
         guard let rawValue = UserDefaults.standard.object(forKey: userDefaultsKey) as? Int else {
-            return .copyImage
+            return .saveAndCopyImage
         }
-        return QuickCaptureMode(rawValue: rawValue) ?? .copyImage
+        return QuickCaptureMode(rawValue: rawValue) ?? .saveAndCopyImage
     }
 
     static let settingsOrder: [QuickCaptureMode] = [
@@ -310,7 +310,8 @@ enum ImageSaveService {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = true
-        panel.prompt = L("Choose a folder")
+        panel.prompt = L("Save Here")
+        panel.message = L("Choose where MacShotty saves screenshots (e.g. Desktop/MacShotty). macOS asks for folder access once.")
         panel.directoryURL = SaveDirectoryAccess.directoryHint()
         if let panelLevel {
             panel.level = panelLevel

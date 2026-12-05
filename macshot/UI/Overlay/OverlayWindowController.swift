@@ -378,6 +378,12 @@ class OverlayWindowController {
     func quickSaveIfPending() {
         guard let view = overlayView, view.autoQuickSaveMode else { return }
         view.autoQuickSaveMode = false
+        #if !OFFLINE
+        if UserDefaults.standard.bool(forKey: "quickCaptureUploads") {
+            view.requestUploadWithConfirmation()
+            return
+        }
+        #endif
         overlayViewDidRequestQuickSave()
     }
 
@@ -614,6 +620,7 @@ extension OverlayWindowController: OverlayViewDelegate {
     }
 
     func overlayViewDidConfirm() {
+        capturedAppName = resolvedAppName()
         // Snapshot post-processing config before dismissing (view will be torn down)
         let hasEffects = overlayView?.effectsActive ?? false
         let effectsCfg = overlayView?.effectsConfig ?? ImageEffectsConfig()
@@ -1001,6 +1008,7 @@ extension OverlayWindowController: OverlayViewDelegate {
 
     func overlayViewDidRequestQuickSave() {
         let appName = resolvedAppName()
+        capturedAppName = appName
         // Snapshot post-processing config before dismissing
         let hasEffects = overlayView?.effectsActive ?? false
         let effectsCfg = overlayView?.effectsConfig ?? ImageEffectsConfig()
@@ -1058,7 +1066,7 @@ extension OverlayWindowController: OverlayViewDelegate {
         overlayDelegate?.overlayDidConfirm(self, capturedImage: image, annotationData: annotationData)
 
         if mode.shouldSave {
-            ImageSaveService.saveToConfiguredFolder(
+            ImageSaveService.save(
                 image,
                 windowTitle: capturedWindowTitle,
                 appName: appName,
@@ -1069,6 +1077,7 @@ extension OverlayWindowController: OverlayViewDelegate {
 
     func overlayViewDidRequestFileSave() {
         let appName = resolvedAppName()
+        capturedAppName = appName
         guard let image = captureImageForSave() else {
             dismiss()
             overlayDelegate?.overlayDidCancel(self)

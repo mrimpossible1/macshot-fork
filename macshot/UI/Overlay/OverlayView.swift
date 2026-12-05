@@ -6952,10 +6952,18 @@ class OverlayView: NSView {
             translateEnabled = true
             performTranslate(targetLang: lang)
         }
-        // Auto-trigger quick save if triggered from "Quick Capture"
+        // Auto-trigger quick save if triggered from "Quick Capture" or Instant Capture
         if autoQuickSaveMode {
             autoQuickSaveMode = false
+            #if !OFFLINE
+            if !isEditorMode, UserDefaults.standard.bool(forKey: "quickCaptureUploads") {
+                requestUploadWithConfirmation()
+            } else {
+                overlayDelegate?.overlayViewDidRequestQuickSave()
+            }
+            #else
             overlayDelegate?.overlayViewDidRequestQuickSave()
+            #endif
         }
         // Auto-trigger scroll capture if triggered from "Scroll Capture"
         if autoScrollCaptureMode {

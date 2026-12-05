@@ -522,7 +522,7 @@ extension DetachedEditorWindowController: OverlayViewDelegate {
             ImageEncoder.copyToClipboard(save.image)
         }
         if mode.shouldSave {
-            ImageSaveService.saveToConfiguredFolder(
+            ImageSaveService.save(
                 save.image,
                 sheetWindow: window,
                 copyPathToClipboard: mode.copyPathOverride)

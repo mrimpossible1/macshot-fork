@@ -46,6 +46,7 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
 
     private var hotkeyFields: [HotkeyManager.HotkeySlot: NSTextField] = [:]
     private var hotkeyButtons: [HotkeyManager.HotkeySlot: NSButton] = [:]
+    private var hotkeyWarningIcons: [HotkeyManager.HotkeySlot: NSImageView] = [:]
     private var recordingSlot: HotkeyManager.HotkeySlot?
     private var commandShortcutFields: [EditorCommandShortcutManager.Action: NSTextField] = [:]
     private var commandShortcutButtons: [EditorCommandShortcutManager.Action: NSButton] = [:]
@@ -55,6 +56,7 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
     private var showToolShortcutsInTooltipsCheckbox: NSButton!
     private var recordingToolAction: ToolShortcutManager.Action?
     private var savePathField: NSTextField!
+    private var saveFolderPermissionNote: NSTextField!
     private var saveActionPopup: NSPopUpButton!
     private var copyPathAfterSaveCheckbox: NSButton!
     private var ocrActionPopup: NSPopUpButton!
@@ -71,6 +73,7 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
     private var historyOrderByLastEditCheckbox: NSButton!
     private var thumbnailScaleLabel: NSTextField!
     private var launchAtLoginCheckbox: NSButton!
+    private var autoQuitCompetingAppsCheckbox: NSButton!
     private var hideMenuBarIconCheckbox: NSButton!
     private var menuBarIconModePopup: NSPopUpButton!
     private var menuBarIconPresetPopup: NSPopUpButton!
@@ -445,6 +448,13 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
 
         launchAtLoginCheckbox = NSButton(checkboxWithTitle: L("Launch at login"), target: self, action: #selector(launchAtLoginChanged(_:)))
         stack.addArrangedSubview(indented(launchAtLoginCheckbox))
+        stack.setCustomSpacing(6, after: stack.arrangedSubviews.last!)
+
+        autoQuitCompetingAppsCheckbox = NSButton(
+            checkboxWithTitle: L("Auto-quit other screenshot apps on launch (CleanShot X, Shottr, etc.)"),
+            target: self,
+            action: #selector(autoQuitCompetingAppsChanged(_:)))
+        stack.addArrangedSubview(indented(autoQuitCompetingAppsCheckbox))
         stack.setCustomSpacing(6, after: stack.arrangedSubviews.last!)
 
         hideMenuBarIconCheckbox = NSButton(checkboxWithTitle: L("Hide menu bar icon"), target: self, action: #selector(hideMenuBarIconChanged(_:)))
@@ -941,6 +951,12 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
         browseBtn.bezelStyle = .rounded
 
         stack.addArrangedSubview(labeledRow(L("Save folder:"), controls: [savePathField, browseBtn]))
+        stack.setCustomSpacing(4, after: stack.arrangedSubviews.last!)
+
+        saveFolderPermissionNote = NSTextField(wrappingLabelWithString: L("Permission needed — click Browse… once so macOS allows saving to this folder."))
+        saveFolderPermissionNote.font = NSFont.systemFont(ofSize: 10)
+        saveFolderPermissionNote.textColor = .systemOrange
+        stack.addArrangedSubview(indented(saveFolderPermissionNote))
         stack.setCustomSpacing(8, after: stack.arrangedSubviews.last!)
 
         copyPathAfterSaveCheckbox = NSButton(
@@ -1294,10 +1310,20 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
             resetBtn.toolTip = L("Reset to default")
             resetBtn.widthAnchor.constraint(equalToConstant: 20).isActive = true
 
+            let warningIcon = NSImageView()
+            warningIcon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: L("Shortcut conflict"))
+            warningIcon.contentTintColor = .systemOrange
+            warningIcon.toolTip = L("Shortcut couldn't be registered — another app or macOS shortcut is already using it.")
+            warningIcon.translatesAutoresizingMaskIntoConstraints = false
+            warningIcon.widthAnchor.constraint(equalToConstant: 16).isActive = true
+            warningIcon.heightAnchor.constraint(equalToConstant: 16).isActive = true
+            warningIcon.isHidden = HotkeyManager.shared.failedSlots[slot] == nil
+
             hotkeyFields[slot] = field
             hotkeyButtons[slot] = btn
+            hotkeyWarningIcons[slot] = warningIcon
 
-            stack.addArrangedSubview(labeledRow("\(slot.label):", controls: [field, btn, clearBtn, resetBtn]))
+            stack.addArrangedSubview(labeledRow("\(slot.label):", controls: [field, btn, clearBtn, resetBtn, warningIcon]))
             stack.setCustomSpacing(8, after: stack.arrangedSubviews.last!)
         }
 
@@ -1984,7 +2010,7 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
         stack.addArrangedSubview(labeledRow(L("Provider:"), controls: [providerPopup]))
         stack.setCustomSpacing(6, after: stack.arrangedSubviews.last!)
 
-        let enterUploadsCheckbox = NSButton(checkboxWithTitle: L("Enter uploads the capture and copies the link"), target: self, action: #selector(quickCaptureUploadsChanged(_:)))
+        let enterUploadsCheckbox = NSButton(checkboxWithTitle: L("Auto-upload captures and copy the link (Instant Capture / Enter)"), target: self, action: #selector(quickCaptureUploadsChanged(_:)))
         enterUploadsCheckbox.state = UserDefaults.standard.bool(forKey: "quickCaptureUploads") ? .on : .off
         stack.addArrangedSubview(indented(enterUploadsCheckbox))
         stack.setCustomSpacing(6, after: stack.arrangedSubviews.last!)
@@ -2872,9 +2898,20 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
         for slot in HotkeyManager.HotkeySlot.allCases {
             hotkeyFields[slot]?.stringValue = HotkeyManager.displayString(for: slot)
         }
+        refreshHotkeyConflictIndicators()
         for action in EditorCommandShortcutManager.Action.allCases {
             commandShortcutFields[action]?.stringValue = EditorCommandShortcutManager.displayString(for: action)
         }
+    }
+
+    func refreshHotkeyConflictIndicators() {
+        for slot in HotkeyManager.HotkeySlot.allCases {
+            hotkeyWarningIcons[slot]?.isHidden = HotkeyManager.shared.failedSlots[slot] == nil
+        }
+    }
+
+    func refreshCompetingAppPreference() {
+        autoQuitCompetingAppsCheckbox?.state = CompetingScreenshotApps.autoQuitOnLaunch ? .on : .off
     }
 
     private func loadSettings() {
@@ -2882,6 +2919,7 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
         refreshShortcutDisplaysForKeyboardLayout()
 
         savePathField.stringValue = SaveDirectoryAccess.displayPath
+        saveFolderPermissionNote.isHidden = SaveDirectoryAccess.hasValidBookmark
         selectSaveAction(SaveActionPreference.current)
         copyPathAfterSaveCheckbox.state = ImageSaveService.copyPathAfterSave ? .on : .off
 
@@ -2923,6 +2961,7 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
 
         let launchAtLogin = UserDefaults.standard.bool(forKey: "launchAtLogin")
         launchAtLoginCheckbox.state = launchAtLogin ? .on : .off
+        autoQuitCompetingAppsCheckbox.state = CompetingScreenshotApps.autoQuitOnLaunch ? .on : .off
 
         hideMenuBarIconCheckbox.state = UserDefaults.standard.bool(forKey: "hideMenuBarIcon") ? .on : .off
 
@@ -3077,11 +3116,14 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = L("Save Here")
         panel.directoryURL = SaveDirectoryAccess.directoryHint()
         panel.begin { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             SaveDirectoryAccess.save(url: url)
             self?.savePathField.stringValue = url.path
+            self?.saveFolderPermissionNote.isHidden = SaveDirectoryAccess.hasValidBookmark
         }
     }
 
@@ -3507,6 +3549,18 @@ class SettingsWindowController: NSWindowController, NSToolbarDelegate, NSWindowD
         comps.hour = 14; comps.minute = 22; comps.second = 5
         return Calendar(identifier: .gregorian).date(from: comps) ?? Date()
     }
+    @objc private func autoQuitCompetingAppsChanged(_ sender: NSButton) {
+        let enabled = sender.state == .on
+        CompetingScreenshotApps.autoQuitOnLaunch = enabled
+        if enabled {
+            CompetingScreenshotApps.suppressPrompt = false
+            let running = CompetingScreenshotApps.runningApps()
+            if !running.isEmpty {
+                (NSApp.delegate as? AppDelegate)?.quitCompetingAppsAndReclaimHotkeys(running)
+            }
+        }
+    }
+
     @objc private func launchAtLoginChanged(_ sender: NSButton) {
         let enabled = sender.state == .on
         UserDefaults.standard.set(enabled, forKey: "launchAtLogin")
