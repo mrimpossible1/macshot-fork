@@ -206,6 +206,9 @@ class Annotation {
     /// don't update the remembered default stamp size when resized.
     var isCaptureStamp: Bool = false
     var measureInPoints: Bool = false  // true = show pt, false = show px
+    /// Image-wide real-world scale; when set, the label shows mm/cm/m/in/ft
+    /// instead of px/pt. Mirrored from the canvas so the annotation draws alone.
+    var measureCalibration: MeasureCalibration?
     var censorMode: CensorMode = .pixelate
     var textBgColor: NSColor?         // background pill color (nil = no background)
     var textOutlineColor: NSColor?    // text outline/stroke color (nil = no outline)
@@ -269,6 +272,7 @@ class Annotation {
         c.stampImage = stampImage
         c.isCaptureStamp = isCaptureStamp
         c.measureInPoints = measureInPoints
+        c.measureCalibration = measureCalibration
         c.censorMode = censorMode
         c.textBgColor = textBgColor
         c.textOutlineColor = textOutlineColor
@@ -317,17 +321,22 @@ class Annotation {
         anchorPoints = src.anchorPoints
         textDrawRect = src.textDrawRect
         rotation = src.rotation
+        censorMode = src.censorMode
+        // A snapshot's bake already matches the geometry and settings being
+        // restored. Re-baking instead would need `sourceImage`, which censors
+        // restored from history/projects or moved over from the overlay don't
+        // have: the censor would fall back to its translucent preview and
+        // reveal what it was hiding. Only re-bake when there is nothing to reuse.
         if tool == .loupe {
             loupeSourceRect = src.loupeSourceRect
-            bakedBlurNSImage = nil
-            bakeLoupe()
+            bakedBlurNSImage = src.bakedBlurNSImage
+            if bakedBlurNSImage == nil { bakeLoupe() }
         } else if tool == .pixelate || tool == .blur {
-            // Position changed — the baked censor must re-render at the new spot.
-            bakedBlurNSImage = nil
-            bakePixelate()
+            bakedBlurNSImage = src.bakedBlurNSImage
+            if bakedBlurNSImage == nil { bakePixelate() }
         }
         measureInPoints = src.measureInPoints
-        censorMode = src.censorMode
+        measureCalibration = src.measureCalibration
         dimOpacity = src.dimOpacity
     }
 
@@ -1882,18 +1891,29 @@ class Annotation {
         capPath.stroke()
 
         // Dimension label
-        let unit = measureInPoints ? "pt" : "px"
-        let s = measureInPoints ? 1.0 : scale
-        let dispDistance = Int(distance * s)
-        let dispWidth = Int(abs(dx) * s)
-        let dispHeight = Int(abs(dy) * s)
         let labelText: String
-        if dispWidth < 3 {
-            labelText = "\(dispHeight)\(unit)"
-        } else if dispHeight < 3 {
-            labelText = "\(dispWidth)\(unit)"
+        if let calibration = measureCalibration, calibration.isValid {
+            // Same "nearly axis-aligned" rule as the pixel label.
+            if abs(dx) * scale < 3 {
+                labelText = calibration.format(points: abs(dy))
+            } else if abs(dy) * scale < 3 {
+                labelText = calibration.format(points: abs(dx))
+            } else {
+                labelText = "\(calibration.format(points: distance)) (\(calibration.format(points: abs(dx))) × \(calibration.format(points: abs(dy))))"
+            }
         } else {
-            labelText = "\(dispDistance)\(unit) (\(dispWidth) × \(dispHeight))"
+            let unit = measureInPoints ? "pt" : "px"
+            let s = measureInPoints ? 1.0 : scale
+            let dispDistance = Int(distance * s)
+            let dispWidth = Int(abs(dx) * s)
+            let dispHeight = Int(abs(dy) * s)
+            if dispWidth < 3 {
+                labelText = "\(dispHeight)\(unit)"
+            } else if dispHeight < 3 {
+                labelText = "\(dispWidth)\(unit)"
+            } else {
+                labelText = "\(dispDistance)\(unit) (\(dispWidth) × \(dispHeight))"
+            }
         }
 
         let fontSize: CGFloat = 11
@@ -1961,8 +1981,9 @@ class Annotation {
 
         // Solid mode: no source image needed — just a filled rect
         if mode == .solid {
+            let opaqueColor = color.withAlphaComponent(1)
             let img = NSImage(size: rect.size, flipped: false) { drawRect in
-                self.color.setFill()
+                opaqueColor.setFill()
                 NSBezierPath(rect: drawRect).fill()
                 return true
             }
@@ -1987,9 +2008,14 @@ class Annotation {
             bakedBlurNSImage = NSImage(cgImage: blurredCG, size: rect.size)
         } else {
             // Pixelate: down-sample → up-scale with nearest-neighbor
-            let pixelBlock = 8
-            let tinyW = max(1, cgImage.width / pixelBlock)
-            let tinyH = max(1, cgImage.height / pixelBlock)
+            // Blocks are 8 pt on every display (4 pt here, halved again below).
+            // The region is rasterized at the screen's scale, so count pixels
+            // per point: a fixed 8 px made 16 px = 8 pt blocks on Retina but
+            // 16 pt blocks on a 1x screen, about one block per letter.
+            let pixelsPerPoint = Double(cgImage.width) / Double(rect.width)
+            let pixelBlock = max(1.0, 4.0 * pixelsPerPoint)
+            let tinyW = max(1, Int(Double(cgImage.width) / pixelBlock))
+            let tinyH = max(1, Int(Double(cgImage.height) / pixelBlock))
             let cs = cgImage.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
             let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
 
@@ -2022,6 +2048,18 @@ class Annotation {
     /// Unified censor drawing — dispatches based on censorMode.
     private func drawCensor(in context: NSGraphicsContext) {
         let rect = boundingRect
+        guard rect.width > 0, rect.height > 0 else { return }
+
+        // A solid censor must cover the source even when an older project
+        // contains a translucent baked image or the swatch has an alpha value.
+        if censorMode == .solid {
+            color.withAlphaComponent(1).setFill()
+            NSBezierPath(rect: rect).fill()
+            return
+        }
+
+        // The minimum sampling size only applies to image-based effects.
+        // Thin solid strips must still cover the selected pixels.
         guard rect.width > 4, rect.height > 4 else { return }
 
         // Baked (finalized) — draw the result
@@ -2039,9 +2077,7 @@ class Annotation {
             NSColor.white.withAlphaComponent(0.35).setFill()
             NSBezierPath(rect: rect).fill()
         case .solid:
-            color.setFill()
-            NSBezierPath(rect: rect).fill()
-            return  // no border for solid
+            return  // handled before the baked image
         case .erase:
             // Subtle crosshatch pattern to indicate erase area
             NSColor(white: 0.5, alpha: 0.2).setFill()

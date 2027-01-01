@@ -5,8 +5,10 @@ import Cocoa
 /// An empty string means the shortcut is disabled (None).
 enum ToolShortcutManager {
 
-    /// All configurable overlay shortcut actions with their default keys.
+    /// All configurable overlay and editor shortcut actions with their default keys.
     enum Action: String, CaseIterable {
+        // First so a user-assigned key on any later action wins a clash.
+        case select
         case pencil
         case arrow
         case line
@@ -36,9 +38,11 @@ enum ToolShortcutManager {
         case invertColors
         case removeBackground
         case translate
+        case crop
 
         var label: String {
             switch self {
+            case .select: return L("Select & Move")
             case .pencil: return L("Pencil")
             case .arrow: return L("Arrow")
             case .line: return L("Line")
@@ -68,11 +72,13 @@ enum ToolShortcutManager {
             case .invertColors: return L("Invert Colors")
             case .removeBackground: return L("Remove Background")
             case .translate: return L("Translate")
+            case .crop: return L("Crop")
             }
         }
 
         var defaultKey: String {
             switch self {
+            case .select: return "v"
             case .pencil: return "p"
             case .arrow: return "a"
             case .line: return "l"
@@ -101,7 +107,7 @@ enum ToolShortcutManager {
             case .beautify: return ""
             case .invertColors: return ""
             case .removeBackground: return ""
-            case .translate: return ""
+            case .translate, .crop: return ""
             }
         }
     }
@@ -128,12 +134,15 @@ enum ToolShortcutManager {
 
     /// Build a reverse lookup: character → ToolbarButtonAction.
     /// Cached and invalidated when shortcuts change.
-    static func lookupAction(for character: String) -> ToolbarButtonAction? {
+    static func lookupAction(for character: String, inEditor: Bool = false) -> ToolbarButtonAction? {
         if _cachedLookup == nil { rebuildCache() }
-        return _cachedLookup?[character]
+        if inEditor, !character.isEmpty, character == _cachedLookup?.cropKey {
+            return .tool(.crop)
+        }
+        return _cachedLookup?.shared[character]
     }
 
-    private static var _cachedLookup: [String: ToolbarButtonAction]?
+    private static var _cachedLookup: (shared: [String: ToolbarButtonAction], cropKey: String)?
 
     private static func rebuildCache() {
         var lookup: [String: ToolbarButtonAction] = [:]
@@ -141,6 +150,7 @@ enum ToolShortcutManager {
             let k = key(for: action)
             guard !k.isEmpty else { continue }
             switch action {
+            case .select: lookup[k] = .tool(.select)
             case .pencil: lookup[k] = .tool(.pencil)
             case .arrow: lookup[k] = .tool(.arrow)
             case .line: lookup[k] = .tool(.line)
@@ -170,9 +180,10 @@ enum ToolShortcutManager {
             case .invertColors: lookup[k] = .invertColors
             case .removeBackground: lookup[k] = .removeBackground
             case .translate: lookup[k] = .translate
+            case .crop: break // Editor-only; a shared binding still works in the capture overlay.
             }
         }
-        _cachedLookup = lookup
+        _cachedLookup = (lookup, key(for: .crop))
     }
 
     /// Display string for a key (for UI).
@@ -189,6 +200,7 @@ enum ToolShortcutManager {
         switch toolbarAction {
         case .tool(let tool):
             switch tool {
+            case .select: action = .select
             case .pencil: action = .pencil
             case .arrow: action = .arrow
             case .line: action = .line
