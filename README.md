@@ -2,6 +2,12 @@
 
 > [!IMPORTANT]
 > **Updating to 4.4.0 from 4.3.x or earlier?** macshot's developer signature changed in 4.4.0, so macOS may require you to grant permissions again. If Screen Recording looks enabled but capture fails, remove macshot with the minus button (−) in System Settings, then add it back from Applications with the plus button (+). Re-enable Accessibility or Input Monitoring if prompted. Your settings, history and recordings are preserved. If you already restored permissions on a 4.4.0 beta (beta.3 or later), you don't need to do this again.
+>
+> If adding macshot back does not fix it, run the following command in Terminal, then relaunch macshot and grant the permissions again. This fully resets macOS permissions for macshot and will resolve the issue:
+>
+> ```bash
+> tccutil reset All com.sw33tlie.macshot.macshot
+> ```
 
 <p align="center">
   <img src="assets/logo.svg" alt="macshot logo" width="200"/>
@@ -46,6 +52,12 @@
 brew install --cask macshot
 ```
 
+For [macshot Offline](https://formulae.brew.sh/cask/macshot-offline), which omits upload and cloud storage integrations, use the following command instead. Offline has its own update feed.
+
+```bash
+brew install --cask macshot-offline
+```
+
 **Manual:** Download the latest `.dmg` from [Releases](https://github.com/sw33tLie/macshot/releases), open it, drag to `/Applications`.
 
 ---
@@ -67,11 +79,12 @@ brew install --cask macshot
 - **Window snap** — hover over a window and click to capture it exactly; `Tab` toggles snap, `F` for full screen
 - **Resolution & aspect presets** — set an exact pixel size or lock an aspect ratio (1:1, 4:3, 16:9, 9:16, …) before or after selecting; editable width/height fields
 - **Boundary snap** — selection edges snap to strong color edges (UI lines, window borders) while dragging or resizing; hold `Option` to bypass
-- **Scroll capture** — auto-detects vertical or horizontal scrolling, stitches with Apple Vision, live preview panel beside the capture region
+- **Scroll capture** — start scrolling vertically or horizontally to choose the direction. Auto Scroll moves down by default. Scroll sideways first to have it move right. A live preview appears beside the capture region.
 - **Capture delay** — 3/5/10/30 second countdown before capture, set via menu bar. Escape to cancel.
 - **Multi-monitor** — captures all screens simultaneously; drag a selection across screens for a stitched image
 - **Quick save** — `Cmd+Shift+S` to select and save/copy instantly without annotation. Enter key also saves/copies based on preference.
 - **Quick OCR** — `Cmd+Shift+T` to select and extract text instantly
+- **Move mode (optional)** — turn on **Settings → General → Start captures in move mode** and dragging inside a new selection repositions it until you pick an annotation tool; Space and the Move Selection button move the area at any time
 
 ### Annotation Tools
 - **Arrow** — 5 styles: single, thick/banner, double, open, tail; flip direction toggle; right-click to add anchor points for complex curves
@@ -195,7 +208,9 @@ brew install --cask macshot
 
 ## Permissions
 
-macshot requires **Screen Recording** permission. macOS will prompt you on first capture.
+macshot requires **Screen Recording** permission. On first launch, click **Open Screen Recording Settings** in macshot and enable it in System Settings. If macOS asks, choose **Quit & Reopen** before trying to capture again.
+
+If captures stop working after an update even though macshot is switched on, macshot shows a **Turn Screen Recording back on** window: remove macshot from the list and add it again. If that doesn't help, run the Terminal command shown in that window, which resets macshot's privacy entries, and restart macshot.
 
 ---
 
