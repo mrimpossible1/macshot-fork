@@ -214,10 +214,12 @@ final class LocalizationTests: XCTestCase {
     /// Romanian's definite-article forms), so this is a ceiling rather than a
     /// ban. A locale that climbs above its budget has almost certainly been
     /// re-damaged; the fix is to repair the strings, not to raise the number.
-    private static let diacriticSuspectBudget: [String: Int] = [
-        "ca": 2, "cs": 17, "es": 0, "fr": 6, "hr": 1, "pl": 0,
-        "pt": 1, "pt-BR": 1, "ro": 45, "sk": 3, "sv": 1, "tr": 6, "vi": 33,
-    ]
+    ///
+    /// Fork: MacShotty ships English only (every other .lproj is deleted), so
+    /// no locale has a budget. Upstream's values for reference:
+    /// ca 2, cs 17, es 0, fr 6, hr 1, pl 0, pt 1, pt-BR 1, ro 45, sk 3, sv 1,
+    /// tr 6, vi 33. On an upstream sync, don't re-add them.
+    private static let diacriticSuspectBudget: [String: Int] = [:]
 
     private static func deaccented(_ word: String) -> String {
         String(word.decomposedStringWithCanonicalMapping.unicodeScalars.filter {
